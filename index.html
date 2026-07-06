@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#26433A" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Photos ASDEV" />
+<link rel="apple-touch-icon" href="icon-180.png" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<title>Photos de visites — ASDEV</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Work Sans', system-ui, -apple-system, sans-serif; background: #EFEAE0; color: #2A2620; }
+  .header { background: #26433A; color: #F3EFE4; padding: 24px 20px 34px; }
+  .header-inner { max-width: 900px; margin: 0 auto; }
+  .eyebrow { opacity: 0.85; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 8px; }
+  h1 { font-size: 28px; margin: 0; line-height: 1.15; }
+  .subtitle { max-width: 620px; opacity: 0.85; margin-top: 8px; font-size: 14px; line-height: 1.5; }
+  .wrap { max-width: 900px; margin: -22px auto 0; padding: 0 20px 60px; }
+  .card { background: #FBF9F4; border-radius: 14px; padding: 20px; box-shadow: 0 8px 24px rgba(38,67,58,0.10); margin-bottom: 18px; }
+  .card h2 { font-size: 17px; margin: 0 0 14px; display: flex; align-items: center; gap: 8px; }
+  label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #5C5648; margin-bottom: 12px; }
+  input[type=text] { font-size: 15px; padding: 10px 12px; border-radius: 8px; border: 1px solid #DAD3C2; background: #FFFDFA; color: #2A2620; outline: none; width: 100%; }
+  .btn-primary { width: 100%; background: #C1662F; color: #FBF9F4; border: none; border-radius: 9px; padding: 14px 16px; font-size: 15px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .btn-primary:hover { background: #AD5726; }
+  #file-input, #video-input { display: none; }
+  .status { margin-top: 12px; font-size: 13px; color: #5C5648; min-height: 18px; line-height: 1.4; }
+  .status.err { color: #B0432A; }
+  .empty { font-size: 14px; color: #8A8373; }
+  .site-group { margin-bottom: 22px; }
+  .site-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 2px solid #E6E0D2; }
+  .site-name { font-size: 16px; font-weight: 700; color: #26433A; }
+  .site-count { font-size: 12.5px; color: #8A8373; display: block; }
+  .sitemap-btn { background: #26433A; color: #F3EFE4; border: none; border-radius: 8px; padding: 7px 11px; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .dl-zip, .dl-pdf { background: #C1662F; color: #FBF9F4; border: none; border-radius: 8px; padding: 7px 11px; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .site-head { align-items: flex-start !important; }
+  .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  .photo-card { background: #FFFDFA; border: 1px solid #E6E0D2; border-radius: 11px; overflow: hidden; display: flex; flex-direction: column; }
+  .photo-card img { width: 100%; height: 160px; object-fit: cover; display: block; background: #E6E0D2; }
+  .photo-meta { padding: 10px 12px; font-size: 12.5px; color: #6B6455; line-height: 1.5; }
+  .photo-date { font-weight: 600; color: #2A2620; }
+  .photo-gps a { color: #C1662F; text-decoration: none; font-weight: 600; }
+  .photo-gps.none { color: #B0432A; }
+  .photo-dir { margin-top: 4px; color: #26433A; }
+  .photo-note { margin-top: 6px; color: #5C5648; font-style: italic; word-break: break-word; }
+  .photo-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .mini-btn { flex: 1 1 auto; background: none; border: 1px solid #DAD3C2; border-radius: 7px; padding: 6px; font-size: 12px; cursor: pointer; color: #5C5648; }
+  .mini-btn.del { color: #B0432A; border-color: #E3C4BB; }
+  .mini-btn.loc-btn { color: #26433A; border-color: #A9BEB3; }
+  .mini-btn.map-btn { color: #26433A; border-color: #A9BEB3; }
+  .storage-note { max-width: 900px; margin: 0 auto; padding: 0 20px 24px; font-size: 12px; color: #8A8373; line-height: 1.5; }
+  #map-modal { display: none; position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,0.45); }
+  #map-modal .modal-inner { position: absolute; inset: 12px; background: #FBF9F4; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+  #map-modal .modal-top { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #26433A; color: #F3EFE4; }
+  #map-modal .modal-top span { font-weight: 600; font-size: 15px; }
+  #map-modal .modal-close { background: none; border: none; color: #F3EFE4; font-size: 22px; cursor: pointer; line-height: 1; }
+  #map { flex: 1; width: 100%; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-inner">
+    <div class="eyebrow">📸 ASDEV — Agriculture & Solaire</div>
+    <h1>Photos de visites</h1>
+    <p class="subtitle">Prends tes photos sur le terrain : chacune est datée, géolocalisée (GPS), orientée (direction de prise de vue) et rangée par site. Tout reste sur ton téléphone.</p>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <div class="card">
+    <h2>📍 Site en cours</h2>
+    <label class="field">
+      Nom du site / de la parcelle
+      <input type="text" id="site-input" list="site-list" placeholder="ex. Exploitation Verfeil — parcelle nord" />
+      <datalist id="site-list"></datalist>
+    </label>
+    <button class="btn-primary" id="btn-photo">📷 Prendre / ajouter une photo</button>
+    <input type="file" id="file-input" accept="image/*" capture="environment" />
+    <button class="btn-primary" id="btn-video" style="margin-top:10px; background:#26433A;">🎥 Filmer une vidéo</button>
+    <input type="file" id="video-input" accept="video/*" capture="environment" />
+    <label style="display:flex; align-items:center; gap:8px; margin-top:14px; font-size:13px; color:#5C5648; font-weight:600;">
+      <input type="checkbox" id="auto-save" /> 💾 Enregistrer aussi dans « Téléchargements » à chaque prise
+    </label>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card">
+    <h2>🗂 Photos par site</h2>
+    <div id="gallery"></div>
+  </div>
+
+</div>
+
+<div class="storage-note">
+  Les photos, positions et directions sont enregistrées uniquement sur cet appareil. Rien n'est envoyé en ligne. La géolocalisation et la boussole nécessitent d'autoriser leur accès dans le navigateur. Le fond de carte nécessite une connexion internet.
+</div>
+
+<div id="map-modal">
+  <div class="modal-inner">
+    <div class="modal-top"><span id="map-title">Carte</span><div style="display:flex;align-items:center;gap:8px;"><button id="map-dl" style="background:#C1662F;color:#FBF9F4;border:none;border-radius:7px;padding:6px 10px;font-size:12.5px;font-weight:600;cursor:pointer;">⬇️ Image</button><button class="modal-close" id="map-close">✕</button></div></div>
+    <div id="map"></div>
+  </div>
+</div>
+
+<script>
+  var DB_NAME = "asdev-photos-db", STORE = "photos", db = null;
+  var objectUrls = [];
+  var recordsById = {};
+  var lastGeoError = "";
+  var currentHeading = null;
+  var compassStarted = false;
+  var mapInstance = null;
+  var currentMapTitle = "carte";
+  var sitePoints = {};
+  var siteRecordsByIdx = {};
+  var autoSave = true;
+
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  function openDB() {
+    return new Promise(function (resolve, reject) {
+      var req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = function () {
+        var d = req.result;
+        if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: "id" });
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+
+  function store(mode) { return db.transaction(STORE, mode).objectStore(STORE); }
+  function dbPut(rec) { return new Promise(function (res, rej) { var q = store("readwrite").put(rec); q.onsuccess = function () { res(); }; q.onerror = function () { rej(q.error); }; }); }
+  function dbAll() { return new Promise(function (res, rej) { var q = store("readonly").getAll(); q.onsuccess = function () { res(q.result || []); }; q.onerror = function () { rej(q.error); }; }); }
+  function dbDelete(id) { return new Promise(function (res, rej) { var q = store("readwrite").delete(id); q.onsuccess = function () { res(); }; q.onerror = function () { rej(q.error); }; }); }
+
+  function processImage(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onerror = function () { reject("lecture du fichier impossible"); };
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = function () { reject("image illisible"); };
+        img.onload = function () {
+          var max = 1600, w = img.width, h = img.height;
+          if (w > max || h > max) { var r = Math.min(max / w, max / h); w = Math.round(w * r); h = Math.round(h * r); }
+          var c = document.createElement("canvas");
+          c.width = w; c.height = h;
+          c.getContext("2d").drawImage(img, 0, 0, w, h);
+          c.toBlob(function (blob) { blob ? resolve(blob) : reject("compression impossible"); }, "image/jpeg", 0.82);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function getPosition() {
+    return new Promise(function (resolve) {
+      if (!navigator.geolocation) { lastGeoError = "non supportée par le navigateur"; resolve(null); return; }
+      function attempt(highAcc, cb) {
+        navigator.geolocation.getCurrentPosition(
+          function (p) { cb({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }); },
+          function (err) { cb(null, err); },
+          { enableHighAccuracy: highAcc, timeout: highAcc ? 15000 : 10000, maximumAge: highAcc ? 0 : 60000 }
+        );
+      }
+      attempt(true, function (pos, err) {
+        if (pos) { lastGeoError = ""; resolve(pos); return; }
+        if (err && err.code === 1) { lastGeoError = "refusée (autorise la localisation)"; resolve(null); return; }
+        attempt(false, function (pos2, err2) {
+          if (pos2) { lastGeoError = ""; resolve(pos2); return; }
+          lastGeoError = (err2 && err2.code === 1) ? "refusée (autorise la localisation)"
+                       : (err2 && err2.code === 3) ? "délai dépassé (réessaie près d'une fenêtre ou dehors)"
+                       : "indisponible";
+          resolve(null);
+        });
+      });
+    });
+  }
+
+  function onOrient(e) {
+    var h = null;
+    if (typeof e.webkitCompassHeading === "number" && !isNaN(e.webkitCompassHeading)) { h = e.webkitCompassHeading; }
+    else if (typeof e.alpha === "number" && !isNaN(e.alpha)) { h = (360 - e.alpha) % 360; }
+    if (h != null && !isNaN(h)) currentHeading = (h + 360) % 360;
+  }
+  function ensureCompass() {
+    if (compassStarted) return;
+    compassStarted = true;
+    function listen() {
+      window.addEventListener("deviceorientationabsolute", onOrient, true);
+      window.addEventListener("deviceorientation", onOrient, true);
+    }
+    if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+      DeviceOrientationEvent.requestPermission().then(function (r) { if (r === "granted") listen(); }).catch(function () {});
+    } else { listen(); }
+  }
+
+  function setStatus(msg, isErr) { var el = document.getElementById("status"); el.textContent = msg || ""; el.className = "status" + (isErr ? " err" : ""); }
+  function fmtDateTime(iso) { var d = new Date(iso); return d.toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "short", year: "numeric" }) + " · " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); }
+  function escapeHtml(str) { var div = document.createElement("div"); div.textContent = str == null ? "" : str; return div.innerHTML; }
+
+  function addPhoto(file) {
+    var site = (document.getElementById("site-input").value || "").trim() || "Sans site";
+    setStatus("Traitement de la photo, localisation et orientation…");
+    Promise.all([processImage(file), getPosition()]).then(function (arr) {
+      var pos = arr[1];
+      var rec = {
+        id: uid(), site: site, date: new Date().toISOString(),
+        lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, acc: pos ? pos.acc : null,
+        heading: (typeof currentHeading === "number") ? Math.round(currentHeading) : null,
+        type: "photo", note: "", blob: arr[0]
+      };
+      if (autoSave) downloadBlob(rec.blob, safeName(rec.site) + "_" + fmtFileDate(rec.date) + ".jpg");
+      return dbPut(rec);
+    }).then(function () {
+      return renderGallery();
+    }).then(function () {
+      if (lastGeoError) {
+        setStatus("Photo ajoutée ✓ — position " + lastGeoError + ". Touche « 📍 Localiser » sur la photo une fois la localisation autorisée.", true);
+      } else {
+        setStatus("Photo ajoutée ✓");
+        setTimeout(function () { setStatus(""); }, 2000);
+      }
+    }).catch(function (err) { setStatus("Erreur : " + err, true); });
+  }
+
+  function arrowIcon(heading) {
+    return L.divIcon({
+      className: "dir-arrow", iconSize: [32, 32], iconAnchor: [16, 16],
+      html: '<svg width="32" height="32" viewBox="0 0 32 32" style="transform:rotate(' + heading + 'deg);"><polygon points="16,3 24,27 16,21 8,27" fill="#C1662F" stroke="#FBF9F4" stroke-width="1.3"/></svg>'
+    });
+  }
+
+  function openMap(points, title) {
+    points = points.filter(function (p) { return p.lat != null && p.lng != null; });
+    if (points.length === 0) { setStatus("Aucune position enregistrée pour cette carte.", true); return; }
+    if (typeof L === "undefined") {
+      var p0 = points[0];
+      alert("Carte indisponible (hors ligne).\nPosition : " + p0.lat.toFixed(5) + ", " + p0.lng.toFixed(5));
+      return;
+    }
+    document.getElementById("map-title").textContent = title || "Carte";
+    currentMapTitle = title || "Carte";
+    document.getElementById("map-modal").style.display = "block";
+    if (mapInstance) { mapInstance.remove(); mapInstance = null; }
+    var satLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, crossOrigin: true, attribution: "Imagerie © Esri, Maxar, Earthstar Geographics" });
+    var planLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, crossOrigin: true, attribution: "© OpenStreetMap" });
+    mapInstance = L.map("map", { layers: [satLayer] });
+    L.control.layers({ "Satellite": satLayer, "Plan": planLayer }, null, { collapsed: false }).addTo(mapInstance);
+    var coords = [];
+    points.forEach(function (p) {
+      var pop = (p.label ? escapeHtml(p.label) + "<br>" : "") + fmtDateTime(p.date) + (p.heading != null ? "<br>🧭 objectif vers " + Math.round(p.heading) + "°" : "<br>direction non enregistrée");
+      var marker;
+      if (p.heading != null) {
+        marker = L.marker([p.lat, p.lng], { icon: arrowIcon(p.heading) });   // flèche seule = repère de position + direction
+      } else {
+        marker = L.circleMarker([p.lat, p.lng], { radius: 7, color: "#26433A", weight: 2, fillColor: "#C1662F", fillOpacity: 1 });  // point seulement si pas de direction
+      }
+      marker.addTo(mapInstance).bindPopup(pop);
+      coords.push([p.lat, p.lng]);
+    });
+    if (coords.length === 1) { mapInstance.setView(coords[0], 17); }
+    else { mapInstance.fitBounds(coords, { padding: [30, 30] }); }
+    setTimeout(function () { if (mapInstance) mapInstance.invalidateSize(); }, 150);
+  }
+  function closeMap() { document.getElementById("map-modal").style.display = "none"; if (mapInstance) { mapInstance.remove(); mapInstance = null; } }
+
+  function safeName(s) { return (s || "sans-site").replace(/[^\w\-]+/g, "_").slice(0, 40); }
+  function fmtFileDate(iso) { var d = new Date(iso); return d.toISOString().slice(0, 19).replace(/[:T]/g, "-"); }
+  function downloadBlob(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a"); a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1500);
+  }
+  function blobToDataURL(blob) { return new Promise(function (res) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.readAsDataURL(blob); }); }
+
+  function exportSiteZip(records) {
+    if (!records || !records.length) { setStatus("Rien à exporter pour ce site.", true); return; }
+    if (typeof JSZip === "undefined") { setStatus("Export ZIP indisponible (besoin d'internet).", true); return; }
+    var siteName = records[0].site;
+    setStatus("Préparation du ZIP…");
+    var zip = new JSZip();
+    var folder = zip.folder(safeName(siteName));
+    var lines = ["site;date;type;latitude;longitude;precision_m;direction_deg;note;fichier"];
+    records.forEach(function (r, i) {
+      var ext = r.type === "video" ? extFromMime(r.mime) : "jpg";
+      var fn = safeName(siteName) + "_" + String(i + 1).padStart(3, "0") + "_" + fmtFileDate(r.date) + "." + ext;
+      folder.file(fn, r.blob);
+      lines.push([r.site, r.date, (r.type || "photo"), r.lat != null ? r.lat : "", r.lng != null ? r.lng : "", r.acc != null ? Math.round(r.acc) : "", r.heading != null ? r.heading : "", (r.note || "").replace(/[;\r\n]/g, " "), fn].join(";"));
+    });
+    folder.file("recap.csv", lines.join("\n"));
+    zip.generateAsync({ type: "blob" }).then(function (blob) {
+      downloadBlob(blob, safeName(siteName) + "_photos.zip");
+      setStatus("ZIP téléchargé ✓ (dossier Téléchargements)"); setTimeout(function () { setStatus(""); }, 2500);
+    });
+  }
+
+  function exportSitePDF(records) {
+    if (!records || !records.length) { setStatus("Rien à exporter pour ce site.", true); return; }
+    if (!window.jspdf || !window.jspdf.jsPDF) { setStatus("Export PDF indisponible (besoin d'internet).", true); return; }
+    var siteName = records[0].site;
+    setStatus("Préparation du PDF…");
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4" });
+    var pw = 210, ph = 297, margin = 12, y = margin;
+    doc.setFontSize(15); doc.text("Photos de visite — " + siteName, margin, y); y += 7;
+    doc.setFontSize(9); doc.setTextColor(120);
+    doc.text("ASDEV · " + records.length + " photo(s) · édité le " + new Date().toLocaleDateString("fr-FR"), margin, y);
+    doc.setTextColor(0); y += 6;
+    var seq = Promise.resolve();
+    records.forEach(function (r) {
+      if (r.type === "video") {
+        seq = seq.then(function () {
+          if (y + 22 > ph - margin) { doc.addPage(); y = margin; }
+          doc.setFontSize(10); doc.setTextColor(0); doc.text("Vidéo — " + fmtDateTime(r.date), margin, y); y += 5;
+          doc.setFontSize(9); doc.setTextColor(80);
+          var loc = (r.lat != null) ? ("GPS " + r.lat.toFixed(5) + ", " + r.lng.toFixed(5)) : "GPS indisponible";
+          if (r.heading != null) loc += "  ·  objectif " + Math.round(r.heading) + "°";
+          doc.text(loc + "  (fichier video dans l export ZIP)", margin, y); y += 5;
+          if (r.note) { var nlv = doc.splitTextToSize("Note : " + r.note, pw - 2 * margin); doc.text(nlv, margin, y); y += nlv.length * 4; }
+          doc.setTextColor(0); y += 6;
+        });
+        return;
+      }
+      seq = seq.then(function () { return blobToDataURL(r.blob); }).then(function (dataUrl) {
+        return new Promise(function (res) {
+          var im = new Image();
+          im.onload = function () {
+            var imgW = pw - 2 * margin;
+            var ratio = im.height / im.width;
+            var imgH = imgW * ratio;
+            if (imgH > 140) { imgH = 140; imgW = imgH / ratio; }
+            if (y + imgH + 24 > ph - margin) { doc.addPage(); y = margin; }
+            doc.addImage(dataUrl, "JPEG", margin, y, imgW, imgH);
+            var ty = y + imgH + 5;
+            doc.setFontSize(10); doc.setTextColor(0); doc.text(fmtDateTime(r.date), margin, ty); ty += 5;
+            doc.setFontSize(9); doc.setTextColor(80);
+            var loc = (r.lat != null) ? ("GPS " + r.lat.toFixed(5) + ", " + r.lng.toFixed(5)) : "GPS indisponible";
+            if (r.heading != null) loc += "  ·  objectif " + Math.round(r.heading) + "°";
+            doc.text(loc, margin, ty); ty += 5;
+            if (r.note) { var nl = doc.splitTextToSize("Note : " + r.note, pw - 2 * margin); doc.text(nl, margin, ty); ty += nl.length * 4; }
+            doc.setTextColor(0);
+            y = ty + 8;
+            res();
+          };
+          im.onerror = function () { res(); };
+          im.src = dataUrl;
+        });
+      });
+    });
+    seq.then(function () { doc.save(safeName(siteName) + "_fiche_visite.pdf"); setStatus("PDF téléchargé ✓ (dossier Téléchargements)"); setTimeout(function () { setStatus(""); }, 2500); });
+  }
+
+  function extFromMime(m) {
+    if (!m) return "mp4";
+    if (m.indexOf("webm") > -1) return "webm";
+    if (m.indexOf("quicktime") > -1 || m.indexOf("mov") > -1) return "mov";
+    if (m.indexOf("3gpp") > -1) return "3gp";
+    if (m.indexOf("ogg") > -1) return "ogv";
+    return "mp4";
+  }
+  function addVideo(file) {
+    var site = (document.getElementById("site-input").value || "").trim() || "Sans site";
+    setStatus("Enregistrement de la vidéo et localisation…");
+    getPosition().then(function (pos) {
+      var rec = {
+        id: uid(), site: site, date: new Date().toISOString(), type: "video", mime: file.type || "video/mp4",
+        lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, acc: pos ? pos.acc : null,
+        heading: (typeof currentHeading === "number") ? Math.round(currentHeading) : null,
+        note: "", blob: file
+      };
+      if (autoSave) downloadBlob(rec.blob, safeName(rec.site) + "_" + fmtFileDate(rec.date) + "." + extFromMime(rec.mime));
+      return dbPut(rec);
+    }).then(function () { return renderGallery(); }).then(function () {
+      if (lastGeoError) { setStatus("Vidéo ajoutée ✓ — position " + lastGeoError + ".", true); }
+      else { setStatus("Vidéo ajoutée ✓"); setTimeout(function () { setStatus(""); }, 2000); }
+    }).catch(function (err) { setStatus("Erreur vidéo : " + err, true); });
+  }
+
+  function renderGallery() {
+    return dbAll().then(function (all) {
+      objectUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+      objectUrls = [];
+      recordsById = {};
+      sitePoints = {};
+      siteRecordsByIdx = {};
+
+      var gallery = document.getElementById("gallery");
+      var siteSet = {};
+      all.forEach(function (r) { siteSet[r.site] = true; });
+      var sites = Object.keys(siteSet).sort();
+      document.getElementById("site-list").innerHTML = sites.map(function (s) { return '<option value="' + escapeHtml(s) + '"></option>'; }).join("");
+
+      if (all.length === 0) {
+        gallery.innerHTML = '<p class="empty">Aucune photo pour le moment. Choisis un site puis prends ta première photo.</p>';
+        return;
+      }
+
+      var groups = {};
+      all.forEach(function (r) { recordsById[r.id] = r; (groups[r.site] = groups[r.site] || []).push(r); });
+
+      gallery.innerHTML = sites.map(function (s, si) {
+        var items = groups[s].sort(function (a, b) { return b.date.localeCompare(a.date); });
+        siteRecordsByIdx[si] = items;
+        sitePoints[si] = items.filter(function (r) { return r.lat != null && r.lng != null; })
+          .map(function (r) { return { lat: r.lat, lng: r.lng, heading: r.heading, label: r.label, date: r.date }; });
+        var hasCoords = sitePoints[si].length > 0;
+        var cards = items.map(function (r) {
+          var url = URL.createObjectURL(r.blob);
+          objectUrls.push(url);
+          var isVideo = r.type === "video";
+          var media = isVideo
+            ? '<video controls preload="metadata" playsinline style="width:100%;height:160px;object-fit:cover;display:block;background:#000;"><source src="' + url + '"></video>'
+            : '<img src="' + url + '" alt="photo" />';
+          var dlLabel = isVideo ? "⬇️ Vidéo" : "⬇️ JPG";
+          var gps = (r.lat != null && r.lng != null)
+            ? '<div class="photo-gps"><a href="https://www.google.com/maps?q=' + r.lat + ',' + r.lng + '" target="_blank" rel="noopener">📍 ' + r.lat.toFixed(5) + ', ' + r.lng.toFixed(5) + '</a>' + (r.acc ? ' <span style="color:#9C9585;">(±' + Math.round(r.acc) + ' m)</span>' : '') + '</div>'
+            : '<div class="photo-gps none">📍 position indisponible</div>';
+          var dir = (r.heading != null)
+            ? '<div class="photo-dir"><svg width="14" height="14" viewBox="0 0 32 32" style="vertical-align:-2px;transform:rotate(' + r.heading + 'deg);"><polygon points="16,3 24,27 16,21 8,27" fill="#C1662F"/></svg> objectif vers ' + Math.round(r.heading) + '°</div>'
+            : '';
+          var note = r.note ? '<div class="photo-note">📝 ' + escapeHtml(r.note) + '</div>' : '';
+          var locBtn = (r.lat == null || r.lng == null) ? '<button class="mini-btn loc-btn" data-id="' + r.id + '">📍 Localiser</button>' : '';
+          var mapBtn = (r.lat != null && r.lng != null) ? '<button class="mini-btn map-btn" data-id="' + r.id + '">🗺 Carte</button>' : '';
+          return '<div class="photo-card">' +
+                   media +
+                   '<div class="photo-meta">' +
+                     '<div class="photo-date">' + fmtDateTime(r.date) + '</div>' +
+                     gps + dir + note +
+                     '<div class="photo-actions">' + mapBtn + '<button class="mini-btn dl-btn" data-id="' + r.id + '">' + dlLabel + '</button>' + locBtn +
+                       '<button class="mini-btn note-btn" data-id="' + r.id + '">📝 Note</button>' +
+                       '<button class="mini-btn del del-btn" data-id="' + r.id + '">🗑 Suppr.</button>' +
+                     '</div>' +
+                   '</div>' +
+                 '</div>';
+        }).join("");
+        var siteMapBtn = hasCoords ? '<button class="sitemap-btn" data-siteidx="' + si + '" data-sitename="' + escapeHtml(s) + '">🗺 Carte du site</button>' : '';
+        siteMapBtn += '<button class="dl-zip" data-siteidx="' + si + '">⬇️ ZIP</button><button class="dl-pdf" data-siteidx="' + si + '">📄 PDF</button>';
+        return '<div class="site-group"><div class="site-head"><div><span class="site-name">' + escapeHtml(s) + '</span><span class="site-count">' + items.length + ' photo' + (items.length > 1 ? "s" : "") + '</span></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">' + siteMapBtn + '</div></div><div class="photo-grid">' + cards + '</div></div>';
+      }).join("");
+
+      gallery.querySelectorAll(".del-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () { if (confirm("Supprimer cette photo ?")) { dbDelete(btn.dataset.id).then(renderGallery); } });
+      });
+      gallery.querySelectorAll(".note-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var rec = recordsById[btn.dataset.id]; if (!rec) return;
+          var val = prompt("Note pour cette photo :", rec.note || "");
+          if (val !== null) { rec.note = val; dbPut(rec).then(renderGallery); }
+        });
+      });
+      gallery.querySelectorAll(".loc-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var rec = recordsById[btn.dataset.id]; if (!rec) return;
+          setStatus("Localisation en cours…");
+          getPosition().then(function (pos) {
+            if (pos) {
+              rec.lat = pos.lat; rec.lng = pos.lng; rec.acc = pos.acc;
+              if (typeof currentHeading === "number" && rec.heading == null) rec.heading = Math.round(currentHeading);
+              dbPut(rec).then(function () { setStatus("Position ajoutée ✓"); setTimeout(function () { setStatus(""); }, 1500); return renderGallery(); });
+            } else { setStatus("Position " + (lastGeoError || "indisponible") + ".", true); }
+          });
+        });
+      });
+      gallery.querySelectorAll(".map-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var rec = recordsById[btn.dataset.id]; if (!rec) return;
+          openMap([{ lat: rec.lat, lng: rec.lng, heading: rec.heading, label: rec.label, date: rec.date }], rec.label || rec.site);
+        });
+      });
+      gallery.querySelectorAll(".sitemap-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          openMap(sitePoints[btn.dataset.siteidx] || [], "Site : " + btn.dataset.sitename);
+        });
+      });
+      gallery.querySelectorAll(".dl-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var rec = recordsById[btn.dataset.id]; if (!rec) return;
+          var ext = rec.type === "video" ? extFromMime(rec.mime) : "jpg";
+          downloadBlob(rec.blob, safeName(rec.site) + "_" + fmtFileDate(rec.date) + "." + ext);
+        });
+      });
+      gallery.querySelectorAll(".dl-zip").forEach(function (btn) {
+        btn.addEventListener("click", function () { exportSiteZip(siteRecordsByIdx[btn.dataset.siteidx] || []); });
+      });
+      gallery.querySelectorAll(".dl-pdf").forEach(function (btn) {
+        btn.addEventListener("click", function () { exportSitePDF(siteRecordsByIdx[btn.dataset.siteidx] || []); });
+      });
+    });
+  }
+
+  document.getElementById("btn-photo").addEventListener("click", function () {
+    ensureCompass();
+    document.getElementById("file-input").click();
+  });
+  document.getElementById("file-input").addEventListener("change", function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (file) addPhoto(file);
+    e.target.value = "";
+  });
+  document.getElementById("btn-video").addEventListener("click", function () {
+    ensureCompass();
+    document.getElementById("video-input").click();
+  });
+  document.getElementById("video-input").addEventListener("change", function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (file) addVideo(file);
+    e.target.value = "";
+  });
+  function downloadMapImage() {
+    if (typeof html2canvas === "undefined") { alert("Export image indisponible (besoin d'internet)."); return; }
+    var btn = document.getElementById("map-dl"); var old = btn.textContent; btn.textContent = "…";
+    html2canvas(document.getElementById("map"), { useCORS: true, backgroundColor: null, logging: false }).then(function (canvas) {
+      canvas.toBlob(function (blob) {
+        btn.textContent = old;
+        if (!blob) { alert("Impossible de générer l'image de la carte."); return; }
+        downloadBlob(blob, "carte_" + safeName(currentMapTitle) + ".png");
+      });
+    }).catch(function (e) { btn.textContent = old; alert("Erreur image carte : " + e); });
+  }
+  document.getElementById("map-close").addEventListener("click", closeMap);
+  document.getElementById("map-dl").addEventListener("click", downloadMapImage);
+
+  try { autoSave = localStorage.getItem("asdev-photos-autosave") !== "0"; } catch (e) {}
+  document.getElementById("auto-save").checked = autoSave;
+  document.getElementById("auto-save").addEventListener("change", function (e) {
+    autoSave = e.target.checked;
+    try { localStorage.setItem("asdev-photos-autosave", autoSave ? "1" : "0"); } catch (e2) {}
+  });
+  if (navigator.storage && navigator.storage.persist) { navigator.storage.persist(); }
+  openDB().then(function (d) { db = d; return renderGallery(); }).catch(function (err) { setStatus("Stockage indisponible : " + err, true); });
+</script>
+
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+</script>
+
+</body>
+</html>
