@@ -144,7 +144,7 @@
   function dbAll() { return new Promise(function (res, rej) { var q = store("readonly").getAll(); q.onsuccess = function () { res(q.result || []); }; q.onerror = function () { rej(q.error); }; }); }
   function dbDelete(id) { return new Promise(function (res, rej) { var q = store("readwrite").delete(id); q.onsuccess = function () { res(); }; q.onerror = function () { rej(q.error); }; }); }
 
-  function processImage(file) {
+  function processImage(file, overlayLines) {
     return new Promise(function (resolve, reject) {
       var reader = new FileReader();
       reader.onerror = function () { reject("lecture du fichier impossible"); };
@@ -156,13 +156,41 @@
           if (w > max || h > max) { var r = Math.min(max / w, max / h); w = Math.round(w * r); h = Math.round(h * r); }
           var c = document.createElement("canvas");
           c.width = w; c.height = h;
-          c.getContext("2d").drawImage(img, 0, 0, w, h);
-          c.toBlob(function (blob) { blob ? resolve(blob) : reject("compression impossible"); }, "image/jpeg", 0.82);
+          var ctx = c.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          if (overlayLines && overlayLines.length) drawStamp(ctx, w, h, overlayLines);
+          c.toBlob(function (blob) { blob ? resolve(blob) : reject("compression impossible"); }, "image/jpeg", 0.85);
         };
         img.src = reader.result;
       };
       reader.readAsDataURL(file);
     });
+  }
+  function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+  function drawStamp(ctx, w, h, lines) {
+    var fs = Math.max(13, Math.round(w / 48));
+    ctx.font = "600 " + fs + "px Arial, sans-serif";
+    var pad = Math.round(fs * 0.6), lh = Math.round(fs * 1.35), maxW = w * 0.66;
+    var wrapped = [];
+    lines.forEach(function (t) {
+      if (t == null || t === "") return;
+      var words = ("" + t).split(" "), cur = "";
+      words.forEach(function (word) {
+        var test = cur ? cur + " " + word : word;
+        if (ctx.measureText(test).width > maxW - 2 * pad && cur) { wrapped.push(cur); cur = word; }
+        else cur = test;
+      });
+      if (cur) wrapped.push(cur);
+    });
+    var boxW = 0;
+    wrapped.forEach(function (t) { boxW = Math.max(boxW, ctx.measureText(t).width); });
+    boxW = Math.min(maxW, boxW + 2 * pad);
+    var boxH = wrapped.length * lh + 2 * pad;
+    var m = Math.round(fs * 0.8), x = m, y = h - boxH - m;
+    ctx.fillStyle = "rgba(20,30,26,0.62)";
+    roundRect(ctx, x, y, boxW, boxH, Math.round(fs * 0.4)); ctx.fill();
+    ctx.fillStyle = "#FFFFFF"; ctx.textBaseline = "top";
+    wrapped.forEach(function (t, i) { ctx.fillText(t, x + pad, y + pad + i * lh); });
   }
 
   function getPosition() {
@@ -189,6 +217,40 @@
     });
   }
 
+  function reverseGeocode(lat, lng) {
+    return new Promise(function (resolve) {
+      if (typeof fetch === "undefined" || navigator.onLine === false) { resolve(null); return; }
+      var done = false;
+      var to = setTimeout(function () { if (!done) { done = true; resolve(null); } }, 7000);
+      function finish(v) { if (!done) { done = true; clearTimeout(to); resolve(v); } }
+      fetch("https://api-adresse.data.gouv.fr/reverse/?lon=" + lng + "&lat=" + lat)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          if (!j || !j.features || !j.features.length) { finish(null); return; }
+          var p = j.features[0].properties, admin = "";
+          if (p.context) {
+            var parts = p.context.split(",").map(function (s) { return s.trim(); });
+            admin = (parts.length >= 3) ? (parts[1] + " (" + parts[0] + ") · " + parts.slice(2).join(", ")) : p.context;
+          }
+          finish({ address: p.name || p.label || null, city: p.city || null, postcode: p.postcode || null, admin: admin || null });
+        }).catch(function () { finish(null); });
+    });
+  }
+  function buildStampLines(dateISO, pos, geo, heading) {
+    var lines = [fmtDateTime(dateISO)];
+    if (geo) {
+      if (geo.address) lines.push(geo.address);
+      var cl = [geo.postcode, geo.city].filter(Boolean).join(" ");
+      if (cl) lines.push(cl);
+      if (geo.admin) lines.push(geo.admin);
+    }
+    if (pos) lines.push("GPS " + pos.lat.toFixed(6) + ", " + pos.lng.toFixed(6));
+    else lines.push("GPS indisponible");
+    if (heading != null) lines.push("Objectif " + heading + "\u00b0");
+    if (pos && !geo) lines.push("(adresse non dispo hors ligne)");
+    return lines;
+  }
+
   function onOrient(e) {
     var h = null;
     if (typeof e.webkitCompassHeading === "number" && !isNaN(e.webkitCompassHeading)) { h = e.webkitCompassHeading; }
@@ -213,26 +275,33 @@
 
   function addPhoto(file) {
     var site = (document.getElementById("site-input").value || "").trim() || "Sans site";
-    setStatus("Traitement de la photo, localisation et orientation…");
-    Promise.all([processImage(file), getPosition()]).then(function (arr) {
-      var pos = arr[1];
+    setStatus("Traitement de la photo, localisation et adresse…");
+    var dateISO = new Date().toISOString();
+    var heading = (typeof currentHeading === "number") ? Math.round(currentHeading) : null;
+    var meta = {};
+    getPosition().then(function (pos) {
+      meta.pos = pos;
+      return pos ? reverseGeocode(pos.lat, pos.lng) : null;
+    }).then(function (geo) {
+      meta.geo = geo;
+      var lines = buildStampLines(dateISO, meta.pos, geo, heading);
+      return processImage(file, lines);
+    }).then(function (blob) {
+      var pos = meta.pos, geo = meta.geo;
       var rec = {
-        id: uid(), site: site, date: new Date().toISOString(),
+        id: uid(), site: site, date: dateISO, type: "photo",
         lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, acc: pos ? pos.acc : null,
-        heading: (typeof currentHeading === "number") ? Math.round(currentHeading) : null,
-        type: "photo", note: "", blob: arr[0]
+        heading: heading,
+        address: geo ? geo.address : null, city: geo ? geo.city : null, postcode: geo ? geo.postcode : null, admin: geo ? geo.admin : null,
+        note: "", blob: blob
       };
       if (autoSave) downloadBlob(rec.blob, safeName(rec.site) + "_" + fmtFileDate(rec.date) + ".jpg");
       return dbPut(rec);
     }).then(function () {
       return renderGallery();
     }).then(function () {
-      if (lastGeoError) {
-        setStatus("Photo ajoutée ✓ — position " + lastGeoError + ". Touche « 📍 Localiser » sur la photo une fois la localisation autorisée.", true);
-      } else {
-        setStatus("Photo ajoutée ✓");
-        setTimeout(function () { setStatus(""); }, 2000);
-      }
+      if (lastGeoError) { setStatus("Photo ajoutée ✓ — position " + lastGeoError + ".", true); }
+      else { setStatus("Photo ajoutée ✓"); setTimeout(function () { setStatus(""); }, 2000); }
     }).catch(function (err) { setStatus("Erreur : " + err, true); });
   }
 
